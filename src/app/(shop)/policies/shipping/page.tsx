@@ -41,7 +41,7 @@ const faqSchema = {
       name: "Is there a delivery fee?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Within 4 km, delivery is free with no minimum order. Within 8 km, delivery is free — orders under ₹99 pay ₹59, orders under ₹299 pay ₹40, and ₹299+ are free. For 8–12 km, there is a ₹79 delivery fee unless your order is ₹1,199 or more. For 12–16 km, the fee is ₹99 unless your order is ₹1,499 or more. For 16–20 km, the fee is ₹200 unless your order is ₹1,999 or more. For 20–25 km, the fee is ₹500 unless your order is ₹2,999 or more.",
+        text: "Within 6 km, orders under ₹99 pay ₹59, orders under ₹299 pay ₹40, and ₹299+ are free. From 6–8 km, there is a ₹49 delivery fee unless your order is ₹999 or more. For 8–12 km, there is a ₹79 delivery fee unless your order is ₹1,199 or more. For 12–16 km, the fee is ₹99 unless your order is ₹1,499 or more. For 16–20 km, the fee is ₹200 unless your order is ₹1,999 or more. For 20–25 km, the fee is ₹500 unless your order is ₹2,999 or more.",
       },
     },
     {
@@ -49,7 +49,7 @@ const faqSchema = {
       name: "What is the minimum order for delivery?",
       acceptedAnswer: {
         "@type": "Answer",
-        text: "Within 8 km, there is no minimum order. For 8–12 km, the free-delivery minimum is ₹1,199. For 12–16 km, it is ₹1,499. For 16–20 km, it is ₹1,999. For 20–25 km, it is ₹2,999. If your order is below the minimum, the delivery fee for that distance applies instead.",
+        text: "Within 6 km, there is no minimum order. For 6–8 km, the free-delivery minimum is ₹999. For 8–12 km, it is ₹1,199. For 12–16 km, it is ₹1,499. For 16–20 km, it is ₹1,999. For 20–25 km, it is ₹2,999. If your order is below the minimum, the delivery fee for that distance applies instead.",
       },
     },
     {
@@ -166,7 +166,8 @@ export default function ShippingPolicyPage() {
                   </thead>
                   <tbody className="divide-y divide-border">
                     <tr><td className="px-5 py-3 text-sm font-medium">Within 4 km</td><td className="px-5 py-3 text-sm">1–2 hrs</td><td className="px-5 py-3 text-sm">None</td><td className="px-5 py-3 text-sm">Free</td></tr>
-                    <tr><td className="px-5 py-3 text-sm font-medium">4–8 km</td><td className="px-5 py-3 text-sm">1–2 hrs</td><td className="px-5 py-3 text-sm">None</td><td className="px-5 py-3 text-sm">Free</td></tr>
+                    <tr><td className="px-5 py-3 text-sm font-medium">4–6 km</td><td className="px-5 py-3 text-sm">1–2 hrs</td><td className="px-5 py-3 text-sm">None</td><td className="px-5 py-3 text-sm">Free</td></tr>
+                    <tr><td className="px-5 py-3 text-sm font-medium">6–8 km</td><td className="px-5 py-3 text-sm">1–2 hrs</td><td className="px-5 py-3 text-sm">₹999</td><td className="px-5 py-3 text-sm">₹49 (free at ₹999+)</td></tr>
                     <tr><td className="px-5 py-3 text-sm font-medium">8–12 km</td><td className="px-5 py-3 text-sm">11 AM – 1 PM</td><td className="px-5 py-3 text-sm">₹1,199</td><td className="px-5 py-3 text-sm">₹79 (free at ₹1,199+)</td></tr>
                     <tr><td className="px-5 py-3 text-sm font-medium">12–16 km</td><td className="px-5 py-3 text-sm">11 AM – 1 PM</td><td className="px-5 py-3 text-sm">₹1,499</td><td className="px-5 py-3 text-sm">₹99 (free at ₹1,499+)</td></tr>
                     <tr><td className="px-5 py-3 text-sm font-medium">16–20 km</td><td className="px-5 py-3 text-sm">2 PM – 3 PM</td><td className="px-5 py-3 text-sm">₹1,999</td><td className="px-5 py-3 text-sm">₹200 (free at ₹1,999+)</td></tr>
@@ -176,7 +177,8 @@ export default function ShippingPolicyPage() {
               </div>
             </div>
             <p className="text-xs text-muted mt-3 leading-relaxed">
-              <strong>Within 8 km:</strong> Orders under ₹99 have a ₹59 delivery charge. Orders ₹99–₹298 have a ₹40 charge. Orders ₹299+ are free.
+              <strong>Within 6 km:</strong> Orders under ₹99 have a ₹59 delivery charge. Orders ₹99–₹298 have a ₹40 charge. Orders ₹299+ are free.
+              <br /><strong>6–8 km:</strong> ₹49 delivery charge below ₹999; free at ₹999+.
             </p>
           </section>
 
