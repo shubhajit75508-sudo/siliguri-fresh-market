@@ -79,6 +79,11 @@ export async function GET(req: NextRequest) {
         id: o.id as string,
         customerName: (String(o.customer_name ?? "").split(" ")[0] || "Customer"),
         area: String(snap.area ?? snap.line1 ?? ""),
+        landmark: snap.landmark ? String(snap.landmark) : undefined,
+        // Coordinates let the partner preview the drop-off before accepting.
+        // Phone and full street address stay hidden until the order is claimed.
+        lat: hasOrderPos ? oLat : null,
+        lng: hasOrderPos ? oLng : null,
         total: Number(o.total ?? 0),
         paymentStatus: (o.payment_status as "paid" | "unpaid" | "refunded") ?? "unpaid",
         itemCount,

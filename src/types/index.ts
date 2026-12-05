@@ -136,6 +136,9 @@ export interface AvailableOrder {
   id: string;
   customerName: string;
   area: string;
+  landmark?: string;
+  lat?: number | null;
+  lng?: number | null;
   total: number;
   paymentStatus: "paid" | "unpaid" | "refunded";
   itemCount: number;

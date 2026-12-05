@@ -410,6 +410,7 @@ export default function DeliveryDashboard() {
   const [available, setAvailable] = useState<AvailableOrder[]>([]);
   const [availableLoading, setAvailableLoading] = useState(true);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [previewOrder, setPreviewOrder] = useState<AvailableOrder | null>(null);
   const [showRoute, setShowRoute] = useState(true);
   const positionRef = useRef<[number, number] | null>(null);
 
@@ -694,6 +695,7 @@ export default function DeliveryDashboard() {
       toast.add("Network error — try again", "error");
     } finally {
       setClaimingId(null);
+      setPreviewOrder((p) => (p && p.id === orderId ? null : p));
     }
   };
 
@@ -894,21 +896,32 @@ export default function DeliveryDashboard() {
                         <Clock className="h-2.5 w-2.5" /> {o.deliverySlot}
                       </span>
                     )}
+                    {o.landmark && <span className="truncate">near {o.landmark}</span>}
                   </p>
                 </div>
-                <Button
-                  variant="default"
-                  size="sm"
-                  disabled={claimingId === o.id}
-                  onClick={() => handleClaim(o.id)}
-                >
-                  {claimingId === o.id ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <CheckCircle className="mr-1 h-4 w-4" />
-                  )}
-                  Accept
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    onClick={() => setPreviewOrder(o)}
+                    aria-label="View delivery location"
+                    title="View delivery location"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-brand-blue transition-colors hover:bg-brand-blue/10"
+                  >
+                    <MapPin className="h-4 w-4" />
+                  </button>
+                  <Button
+                    variant="default"
+                    size="sm"
+                    disabled={claimingId === o.id}
+                    onClick={() => handleClaim(o.id)}
+                  >
+                    {claimingId === o.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle className="mr-1 h-4 w-4" />
+                    )}
+                    Accept
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
@@ -1056,6 +1069,99 @@ export default function DeliveryDashboard() {
           onClose={() => setPayModal(null)}
           onConfirm={handleModalConfirm}
         />
+      )}
+
+      {previewOrder && (
+        <div className="fixed inset-0 z-[1210] flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onClick={() => setPreviewOrder(null)}>
+          <div
+            className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-surface p-5 shadow-2xl sm:rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-blue/15">
+                  <MapPin className="h-5 w-5 text-brand-blue" />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-foreground">{previewOrder.area || "Delivery location"}</p>
+                  <p className="text-[11px] text-muted">
+                    #{previewOrder.id.slice(-4)}
+                    {previewOrder.distanceKm !== null ? ` · ${previewOrder.distanceKm} km away` : ""}
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setPreviewOrder(null)} className="rounded-lg p-1.5 text-muted transition-colors hover:bg-white/5 hover:text-foreground">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {previewOrder.lat != null && previewOrder.lng != null ? (
+              <div className="mt-3 overflow-hidden rounded-xl border border-border">
+                <LiveMap
+                  center={[previewOrder.lat, previewOrder.lng]}
+                  zoom={14}
+                  markers={[
+                    { position: [previewOrder.lat, previewOrder.lng], icon: "customer", label: "Drop-off" },
+                    ...(currentPosition
+                      ? [{ position: currentPosition, icon: "boy" as const, label: "You" }]
+                      : []),
+                  ]}
+                  className="h-52 w-full"
+                />
+              </div>
+            ) : (
+              <p className="mt-3 rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted">
+                This order has no map location. Check with the shop before accepting.
+              </p>
+            )}
+
+            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-xl bg-surface-2 p-3">
+                <p className="text-muted">Items</p>
+                <p className="font-bold">{previewOrder.itemCount}</p>
+              </div>
+              <div className="rounded-xl bg-surface-2 p-3">
+                <p className="text-muted">Order value</p>
+                <p className="font-bold">{formatPrice(previewOrder.total)}</p>
+              </div>
+              <div className="rounded-xl bg-surface-2 p-3">
+                <p className="text-muted">Payment</p>
+                <p className="font-bold">{previewOrder.paymentStatus === "paid" ? "Prepaid" : "Cash on delivery"}</p>
+              </div>
+              <div className="rounded-xl bg-surface-2 p-3">
+                <p className="text-muted">Slot</p>
+                <p className="font-bold">{previewOrder.deliverySlot || "Direct"}</p>
+              </div>
+            </div>
+
+            {previewOrder.landmark && (
+              <p className="mt-3 text-xs text-muted">
+                <span className="font-semibold text-foreground">Near:</span> {previewOrder.landmark}
+              </p>
+            )}
+
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Button variant="outline" onClick={() => setPreviewOrder(null)}>
+                Close
+              </Button>
+              <Button
+                variant="default"
+                disabled={claimingId === previewOrder.id}
+                onClick={() => handleClaim(previewOrder.id)}
+              >
+                {claimingId === previewOrder.id ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle className="mr-1 h-4 w-4" />
+                )}
+                Accept
+              </Button>
+            </div>
+            <p className="mt-2 text-center text-[10px] text-muted">
+              Phone number and exact door details appear after you accept.
+            </p>
+          </div>
+        </div>
       )}
 
       {rejectFor && (
