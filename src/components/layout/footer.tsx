@@ -51,7 +51,7 @@ export function Footer() {
             </div>
             <div className="mt-3 text-[11px] text-muted leading-relaxed">
               <p>🚚 Within 6 km: free at ₹299+ · 6–8 km: ₹49 (free at ₹999+)</p>
-              <p>🚚 8–12 km: ₹79 · 12–16 km: ₹99 · 16–20 km: ₹200 · 20–25 km: ₹500</p>
+              <p>🚚 8–12 km: ₹79 · 12–16 km: ₹99 · 16–20 km: ₹200 (free ₹2,999+) · 20–25 km: ₹500 (free ₹4,999+)</p>
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {["Hakimpara","Pradhan Nagar","Matigara","Bagdogra","Champasari","Sukna","Burdwan Road","Sevoke Road"].map((area) => (

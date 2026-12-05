@@ -17,7 +17,7 @@ export const homeFaqs = [
   },
   {
     q: "What is the minimum order and delivery fee?",
-    a: "Within 6 km, orders under ₹99 pay ₹59, orders under ₹299 pay ₹40, and ₹299+ are free. From 6–8 km, the fee is ₹49 below ₹999 and free at ₹999+. For 8–12 km, free delivery starts at ₹1,199 (₹79 fee below that). For 12–16 km, it starts at ₹1,499 (₹99 fee). For 16–20 km, it starts at ₹1,999 (₹200 fee). For 20–25 km, it starts at ₹2,999 (₹500 fee). GPS location is required at checkout so we can calculate the correct distance, time, and fees.",
+    a: "Within 6 km, orders under ₹99 pay ₹59, orders under ₹299 pay ₹40, and ₹299+ are free. From 6–8 km, the fee is ₹49 below ₹999 and free at ₹999+. For 8–12 km, free delivery starts at ₹1,199 (₹79 fee below that). For 12–16 km, it starts at ₹1,499 (₹99 fee). For 16–20 km, it starts at ₹2,999 (₹200 fee). For 20–25 km, it starts at ₹4,999 (₹500 fee). GPS location is required at checkout so we can calculate the correct distance, time, and fees.",
   },
   {
     q: "Why do you need my GPS location?",
