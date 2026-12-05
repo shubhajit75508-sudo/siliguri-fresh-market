@@ -516,15 +516,26 @@ export default function DeliveryDashboard() {
   }, [routeStops, routeOrigin]);
 
   const routeMarkers = useMemo(() => {
-    const markers: { position: [number, number]; icon: "boy" | "store" | "active"; label?: string }[] = [
+    const markers: { position: [number, number]; icon: "boy" | "store" | "order" | "active"; label?: string }[] = [
       { position: HUB_COORDS, icon: "store", label: "Hub — MCQF+GFQ, Siliguri" },
     ];
     if (currentPosition) markers.push({ position: currentPosition, icon: "boy", label: "You (live GPS)" });
     routeStops.forEach((s, i) => {
-      markers.push({ position: s.pos, icon: "active", label: `Stop ${i + 1} — ${s.a.orderId}` });
+      markers.push({ position: s.pos, icon: "active", label: `Accepted stop ${i + 1} — ${s.a.orderId}` });
+    });
+    // Open (unaccepted) orders are shown as grey pins so the partner can see
+    // everything on one map before deciding what to take.
+    available.forEach((o) => {
+      if (o.lat != null && o.lng != null) {
+        markers.push({
+          position: [o.lat, o.lng],
+          icon: "order",
+          label: `Open order — ${o.area}${o.distanceKm !== null ? ` (${o.distanceKm} km)` : ""} · #${o.id.slice(-4)}`,
+        });
+      }
     });
     return markers;
-  }, [currentPosition, routeStops]);
+  }, [currentPosition, routeStops, available]);
 
   const routePolyline = useMemo(() => {
     if (routeStops.length === 0) return [];
@@ -928,8 +939,8 @@ export default function DeliveryDashboard() {
         )}
       </div>
 
-      {/* My Route — only this boy's own assignments, nearest stop first */}
-      {routeStats && (
+      {/* Map — accepted stops (route) + open orders, nearest stop first */}
+      {(routeStats || available.length > 0) && (
         <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
           <button
             onClick={() => setShowRoute((v) => !v)}
@@ -941,14 +952,21 @@ export default function DeliveryDashboard() {
                 <Route className="h-4 w-4 text-brand-orange" />
               </span>
               <span className="min-w-0">
-                <span className="flex items-center gap-1.5 text-sm font-bold text-foreground">
-                  My Route
+                <span className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-foreground">
+                  My Route &amp; Open Orders
                   <span className="rounded-full bg-brand-orange/10 px-1.5 py-0.5 text-[10px] font-bold text-brand-orange">
                     {routeStops.length} stop{routeStops.length > 1 ? "s" : ""}
                   </span>
+                  {available.length > 0 && (
+                    <span className="rounded-full bg-brand-blue/10 px-1.5 py-0.5 text-[10px] font-bold text-brand-blue">
+                      {available.length} open
+                    </span>
+                  )}
                 </span>
                 <span className="block truncate text-[10px] text-muted">
-                  {formatDistance(routeStats.totalKm)} total · ~{routeStats.minutes} min · nearest stop first
+                  {routeStats
+                    ? `${formatDistance(routeStats.totalKm)} total · ~${routeStats.minutes} min · nearest stop first`
+                    : "No accepted stops yet — open orders are grey pins on the map"}
                 </span>
               </span>
             </span>
@@ -968,9 +986,24 @@ export default function DeliveryDashboard() {
                   className="h-[260px] w-full"
                 />
                 <div className="pointer-events-none absolute bottom-3 left-3 z-[1000] rounded-xl bg-white/90 px-3 py-1.5 text-xs font-medium shadow-sm backdrop-blur">
-                  {formatDistance(routeStats.totalKm)}
-                  <span className="font-bold text-brand-orange"> · {routeStats.minutes} min</span>
+                  {routeStats ? (
+                    <>
+                      {formatDistance(routeStats.totalKm)}
+                      <span className="font-bold text-brand-orange"> · {routeStats.minutes} min</span>
+                    </>
+                  ) : (
+                    <span className="text-muted">
+                      {available.length} open order{available.length === 1 ? "" : "s"} nearby
+                    </span>
+                  )}
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2.5 text-[10px] text-muted">
+                <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" /> You</span>
+                <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-violet-500" /> Accepted</span>
+                <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-gray-400" /> Open order</span>
+                <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-blue-500" /> Hub</span>
               </div>
 
               {routeStops.length > 0 && (
@@ -1004,7 +1037,9 @@ export default function DeliveryDashboard() {
                       {s.a.customerName}
                       <span className="text-muted"> · {s.a.address.area || s.a.address.line1}</span>
                     </span>
-                    <span className="shrink-0 text-muted">{formatDistance(routeStats.legs[i])}</span>
+                    {routeStats && (
+                      <span className="shrink-0 text-muted">{formatDistance(routeStats.legs[i])}</span>
+                    )}
                     <a
                       href={`https://www.google.com/maps/dir/?api=1&destination=${s.pos[0]},${s.pos[1]}`}
                       target="_blank"
@@ -1099,12 +1134,24 @@ export default function DeliveryDashboard() {
               <div className="mt-3 overflow-hidden rounded-xl border border-border">
                 <LiveMap
                   center={[previewOrder.lat, previewOrder.lng]}
-                  zoom={14}
+                  zoom={12}
                   markers={[
-                    { position: [previewOrder.lat, previewOrder.lng], icon: "customer", label: "Drop-off" },
+                    { position: [previewOrder.lat, previewOrder.lng], icon: "customer", label: "Selected drop-off" },
                     ...(currentPosition
                       ? [{ position: currentPosition, icon: "boy" as const, label: "You" }]
                       : []),
+                    ...routeStops.map((s, i) => ({
+                      position: s.pos,
+                      icon: "active" as const,
+                      label: `Your accepted stop ${i + 1} — ${s.a.customerName}`,
+                    })),
+                    ...available
+                      .filter((o) => o.id !== previewOrder.id && o.lat != null && o.lng != null)
+                      .map((o) => ({
+                        position: [o.lat as number, o.lng as number] as [number, number],
+                        icon: "order" as const,
+                        label: `Open order — ${o.area}`,
+                      })),
                   ]}
                   className="h-52 w-full"
                 />
