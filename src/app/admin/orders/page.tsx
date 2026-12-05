@@ -540,7 +540,20 @@ export default function AdminOrdersPage() {
                         <p className="text-muted">{order.deliveryStatus?.replace(/_/g, " ")}</p>
                       </div>
                     ) : (
-                      <span className="text-xs text-muted">Unassigned</span>
+                      <div className="text-xs">
+                        <span className="text-muted">Unassigned</span>
+                        {order.deliveryRejections && order.deliveryRejections.length > 0 && (
+                          <p
+                            className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-brand-red/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand-red"
+                            title={order.deliveryRejections
+                              .map((r) => `${r.boyName}: ${r.reason || "no reason given"}`)
+                              .join("\n")}
+                          >
+                            <XCircle className="h-3 w-3" /> Rejected by{" "}
+                            {order.deliveryRejections[order.deliveryRejections.length - 1].boyName}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </td>
                   <td className="px-4 py-3">

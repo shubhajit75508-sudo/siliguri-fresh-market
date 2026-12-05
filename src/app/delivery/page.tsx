@@ -10,10 +10,11 @@ import { isPageVisible } from "@/lib/page-visible";
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import LiveMap from "@/components/maps/LiveMap";
 import { useToast } from "@/components/ui/toaster";
-import type { DeliveryAssignment } from "@/types";
+import type { DeliveryAssignment, AvailableOrder } from "@/types";
 import {
   Navigation, MapPin, Phone, Package, CheckCircle, Truck, ShoppingBag, Radio, Loader2, LocateFixed,
   ImageIcon, ClipboardList, Wallet, Banknote, QrCode, X, IndianRupee, XCircle, Route, ChevronDown,
+  Inbox, RefreshCw, Clock,
 } from "lucide-react";
 
 // UPI QR shown to the customer so they can scan & pay at the door.
@@ -35,6 +36,28 @@ const statusColors: Record<string, "blue" | "orange" | "fresh" | "default"> = {
   picked_up: "fresh",
   delivered: "fresh",
 };
+
+/** One Google Maps trip for the whole run (Google accepts up to 9 waypoints). */
+function buildMapsRoute(
+  stops: { pos: [number, number] }[],
+  origin: [number, number]
+): string {
+  if (stops.length === 0) return "#";
+  const dest = stops[stops.length - 1].pos;
+  const waypoints = stops
+    .slice(0, -1)
+    .map((s) => `${s.pos[0]},${s.pos[1]}`)
+    .slice(0, 9)
+    .join("|");
+  const params = new URLSearchParams({
+    api: "1",
+    origin: `${origin[0]},${origin[1]}`,
+    destination: `${dest[0]},${dest[1]}`,
+    travelmode: "driving",
+  });
+  if (waypoints) params.set("waypoints", waypoints);
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
 
 function EarningsCard() {
   const [earnings, setEarnings] = useState<{ total: number; weekTotal: number; deliveries: number; weekDeliveries: number; todayCollected?: number; cashToday?: number; upiToday?: number } | null>(null);
@@ -87,7 +110,7 @@ function EarningsCard() {
 
 function DeliveryCard({
   a, currentPosition, customerLocations,
-  onAccept, onPickUp, onComplete, onCancel,
+  onAccept, onPickUp, onComplete, onReject,
 }: {
   a: DeliveryAssignment;
   currentPosition: [number, number] | null;
@@ -95,7 +118,7 @@ function DeliveryCard({
   onAccept: (orderId: string) => void;
   onPickUp: (orderId: string) => void;
   onComplete: (a: DeliveryAssignment, mode: "cash" | "upi") => void;
-  onCancel: (a: DeliveryAssignment) => void;
+  onReject: (a: DeliveryAssignment) => void;
 }) {
 return (
     <div className="mb-3 rounded-2xl border border-white/5 bg-surface p-4 shadow-sm">
@@ -212,8 +235,8 @@ return (
         <div className="flex flex-col items-stretch gap-2 sm:ml-auto sm:items-end">
           {a.status === "assigned" && (
             <div className="flex w-full items-center justify-center gap-2 sm:w-auto sm:justify-end">
-              <Button variant="destructive" size="sm" onClick={() => onCancel(a)}>
-                <XCircle className="mr-1 h-4 w-4" /> Cancel
+              <Button variant="outline" size="sm" onClick={() => onReject(a)}>
+                <XCircle className="mr-1 h-4 w-4" /> Reject
               </Button>
               <Button variant="default" size="sm" onClick={() => onAccept(a.orderId)}>
                 <CheckCircle className="mr-1 h-4 w-4" /> Accept
@@ -226,26 +249,18 @@ return (
                 <Truck className="mr-1 h-4 w-4" /> Mark Picked Up
               </Button>
               <button
-                onClick={() => onCancel(a)}
+                onClick={() => onReject(a)}
                 className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-brand-red hover:text-red-400"
               >
-                <XCircle className="h-3.5 w-3.5" /> Cancel delivery
+                <XCircle className="h-3.5 w-3.5" /> Reject order
               </button>
             </>
           )}
           {a.status === "picked_up" && (
             a.paymentStatus === "paid" ? (
-              <>
-                <Button variant="fresh" size="sm" onClick={() => onComplete(a, "upi")}>
-                  <CheckCircle className="mr-1 h-4 w-4" /> Confirm Delivered
-                </Button>
-                <button
-                  onClick={() => onCancel(a)}
-                  className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-brand-red hover:text-red-400"
-                >
-                  <XCircle className="h-3.5 w-3.5" /> Cancel delivery
-                </button>
-              </>
+              <Button variant="fresh" size="sm" onClick={() => onComplete(a, "upi")}>
+                <CheckCircle className="mr-1 h-4 w-4" /> Confirm Delivered
+              </Button>
             ) : (
               <div className="flex w-full flex-col gap-2 rounded-xl border border-dashed border-brand-fresh/30 bg-brand-fresh/5 p-3">
                 <p className="text-center text-[10px] font-semibold uppercase tracking-wide text-muted">
@@ -265,12 +280,9 @@ return (
                     <QrCode className="h-4 w-4" /> UPI / Online
                   </button>
                 </div>
-<button
-                  onClick={() => onCancel(a)}
-                  className="inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-brand-red hover:text-red-400"
-                >
-                  <XCircle className="h-3.5 w-3.5" /> Cancel delivery
-                </button>
+                <p className="text-center text-[10px] text-muted">
+                  Picked up already? Complete the delivery or call the shop for help.
+                </p>
               </div>
             )
           )}
@@ -379,7 +391,7 @@ const STALE_MS = 48 * 60 * 60 * 1000;
 
 export default function DeliveryDashboard() {
   const { boy, assignments } = useDeliveryStore();
-  const { acceptDelivery, pickUpDelivery, completeDelivery, cancelDelivery } = useOrderStore();
+  const { acceptDelivery, pickUpDelivery, completeDelivery } = useOrderStore();
   const toast = useToast();
 
   const [tracking, setTracking] = useState(false);
@@ -391,10 +403,15 @@ export default function DeliveryDashboard() {
   const [payModal, setPayModal] = useState<{ a: DeliveryAssignment; mode: "cash" | "upi" } | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [cancelFor, setCancelFor] = useState<DeliveryAssignment | null>(null);
-  const [cancelReason, setCancelReason] = useState("");
-  const [cancelling, setCancelling] = useState(false);
+  const [rejectFor, setRejectFor] = useState<DeliveryAssignment | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectNote, setRejectNote] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const [available, setAvailable] = useState<AvailableOrder[]>([]);
+  const [availableLoading, setAvailableLoading] = useState(true);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
   const [showRoute, setShowRoute] = useState(true);
+  const positionRef = useRef<[number, number] | null>(null);
 
   const active = useMemo(() => {
     const now = Date.now();
@@ -406,6 +423,47 @@ export default function DeliveryDashboard() {
     });
   }, [assignments, boy?.id]);
   const activeOrderIds = useMemo(() => active.map((a) => a.orderId), [active]);
+
+  // Keep the latest GPS fix in a ref so the 30s pool refresh can use it without
+  // resetting the interval on every position update.
+  useEffect(() => {
+    positionRef.current = currentPosition;
+  }, [currentPosition]);
+
+  const loadAvailable = useCallback(async () => {
+    if (!boy) return;
+    try {
+      const pos = positionRef.current;
+      const qs = pos ? `?lat=${pos[0]}&lng=${pos[1]}` : "";
+      const res = await fetch(`/api/delivery/available${qs}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      setAvailable(Array.isArray(json.available) ? json.available : []);
+    } catch {
+      // keep the previous list on a network blip
+    } finally {
+      setAvailableLoading(false);
+    }
+  }, [boy]);
+
+  useEffect(() => {
+    if (!boy) return;
+    loadAvailable();
+    const interval = setInterval(() => {
+      if (isPageVisible()) loadAvailable();
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [boy, loadAvailable]);
+
+  // Refresh once when the first GPS fix arrives so distances populate without
+  // waiting for the next 30s tick.
+  const hadPositionRef = useRef(false);
+  useEffect(() => {
+    if (currentPosition && !hadPositionRef.current) {
+      hadPositionRef.current = true;
+      loadAvailable();
+    }
+  }, [currentPosition, loadAvailable]);
 
   // ── My route: nearest-stop-first ordering of THIS boy's assignments ──
   const AVG_SPEED_KMPH = 20;
@@ -493,8 +551,10 @@ export default function DeliveryDashboard() {
 
   // ── Share GPS while there are active deliveries ──
   const sendLocation = useCallback(async (lat: number, lng: number) => {
-    if (!boy || activeOrderIds.length === 0) return;
+    // Always update the local fix (used for pool distances and the route
+    // planner); only push it to orders that are actively being delivered.
     setCurrentPosition([lat, lng]);
+    if (!boy || activeOrderIds.length === 0) return;
     for (const orderId of activeOrderIds) {
       try {
         await fetch("/api/delivery/location", {
@@ -507,7 +567,10 @@ export default function DeliveryDashboard() {
   }, [boy, activeOrderIds]);
 
   useEffect(() => {
-    if (!boy || activeOrderIds.length === 0) return;
+    // Track GPS even without active deliveries so the open-order pool can be
+    // sorted by distance. Location is only sent to the server when there is an
+    // active order (sendLocation guards on activeOrderIds).
+    if (!boy) return;
 
     if (!navigator.geolocation) {
       setGpsError("GPS not supported");
@@ -608,28 +671,78 @@ export default function DeliveryDashboard() {
     }
   };
 
-  const handleCancelConfirm = async () => {
-    if (!cancelFor) return;
-    const a = cancelFor;
-    setCancelling(true);
+  const handleClaim = async (orderId: string) => {
+    if (claimingId) return;
+    setClaimingId(orderId);
     try {
-      await cancelDelivery(a.orderId, cancelReason.trim() || undefined);
-      useDeliveryStore.getState().setAssignments(
-        useDeliveryStore.getState().assignments.map((x) =>
-          x.orderId === a.orderId ? { ...x, status: "cancelled" as const } : x
-        )
-      );
-      toast.add("Delivery cancelled — reflected in admin");
-      setCancelFor(null);
-    } catch (e) {
-      toast.add((e instanceof Error ? e.message : "Something went wrong") + " — try again");
+      const res = await fetch("/api/delivery/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId }),
+      });
+      const json = await res.json().catch(() => ({} as Record<string, unknown>));
+      if (!res.ok) {
+        toast.add(String(json.error ?? "Could not accept this order"), "error");
+        // Someone else won the race — remove it from the pool immediately.
+        setAvailable((prev) => prev.filter((o) => o.id !== orderId));
+        return;
+      }
+      setAvailable((prev) => prev.filter((o) => o.id !== orderId));
+      toast.add("Order accepted — it's now in My Deliveries");
+      await useDeliveryStore.getState().loadAssignments();
+    } catch {
+      toast.add("Network error — try again", "error");
     } finally {
-      setCancelling(false);
+      setClaimingId(null);
+    }
+  };
+
+  const handleRejectConfirm = async () => {
+    if (!rejectFor || rejecting) return;
+    setRejecting(true);
+    const assignment = rejectFor;
+    try {
+      const reason = [rejectReason, rejectNote.trim()].filter(Boolean).join(" — ");
+      const res = await fetch("/api/delivery/reject", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: assignment.orderId, reason }),
+      });
+      const json = await res.json().catch(() => ({} as Record<string, unknown>));
+      if (!res.ok) {
+        toast.add(String(json.error ?? "Could not reject this order"), "error");
+        return;
+      }
+      useDeliveryStore.getState().setAssignments(
+        useDeliveryStore.getState().assignments.filter((x) => x.orderId !== assignment.orderId)
+      );
+      setRejectFor(null);
+      setRejectReason("");
+      setRejectNote("");
+      toast.add("Order returned to the pool — the shop can assign another partner");
+      loadAvailable();
+    } catch {
+      toast.add("Network error — try again", "error");
+    } finally {
+      setRejecting(false);
     }
   };
 
   const pickupStatuses = active.filter((a) => a.status === "assigned" || a.status === "accepted");
   const outForDelivery = active.filter((a) => a.status === "picked_up");
+
+  // Cards follow the optimized route order, not insertion order.
+  const routeIndex = useMemo(
+    () => new Map(routeStops.map((s, i) => [s.a.id, i])),
+    [routeStops]
+  );
+  const orderedPickup = [...pickupStatuses].sort(
+    (a, b) => (routeIndex.get(a.id) ?? 99) - (routeIndex.get(b.id) ?? 99)
+  );
+  const orderedOut = [...outForDelivery].sort(
+    (a, b) => (routeIndex.get(a.id) ?? 99) - (routeIndex.get(b.id) ?? 99)
+  );
+
   const initials = (boy?.name ?? "DP").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
   if (loadingAssignments) {
@@ -717,6 +830,91 @@ export default function DeliveryDashboard() {
         <p className="text-[10px] text-brand-red bg-brand-red/5 rounded-lg px-3 py-2">{gpsError}</p>
       )}
 
+      {/* Open orders — any partner can accept before admin assignment */}
+      <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+        <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10">
+              <Inbox className="h-4 w-4 text-brand-blue" />
+            </span>
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-sm font-bold text-foreground">
+                Available near you
+                <span className="rounded-full bg-brand-blue/10 px-1.5 py-0.5 text-[10px] font-bold text-brand-blue">
+                  {available.length}
+                </span>
+              </p>
+              <p className="truncate text-[10px] text-muted">
+                Open orders — accept one to deliver it
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={loadAvailable}
+            aria-label="Refresh open orders"
+            className="rounded-lg p-1.5 text-muted transition-colors hover:bg-white/5 hover:text-foreground"
+          >
+            <RefreshCw className={`h-4 w-4 ${availableLoading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+
+        {available.length === 0 ? (
+          <p className="px-4 py-4 text-center text-xs text-muted">
+            No open orders right now. New orders appear here automatically.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border/70">
+            {available.map((o) => (
+              <li key={o.id} className="flex items-center gap-3 px-4 py-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10">
+                  <ShoppingBag className="h-4 w-4 text-brand-blue" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {o.area || "Siliguri"}
+                    <span className="ml-1.5 font-mono text-[10px] font-normal text-muted">
+                      #{o.id.slice(-4)}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted">
+                    {o.distanceKm !== null && (
+                      <span className="inline-flex items-center gap-0.5">
+                        <MapPin className="h-2.5 w-2.5" /> {o.distanceKm} km
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-0.5">
+                      <Package className="h-2.5 w-2.5" /> {o.itemCount} item{o.itemCount === 1 ? "" : "s"}
+                    </span>
+                    <span className="font-semibold text-foreground">{formatPrice(o.total)}</span>
+                    <span className={o.paymentStatus === "paid" ? "font-semibold text-brand-fresh" : "font-semibold text-brand-orange"}>
+                      {o.paymentStatus === "paid" ? "Prepaid" : "COD"}
+                    </span>
+                    {o.deliverySlot && (
+                      <span className="inline-flex items-center gap-0.5">
+                        <Clock className="h-2.5 w-2.5" /> {o.deliverySlot}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <Button
+                  variant="default"
+                  size="sm"
+                  disabled={claimingId === o.id}
+                  onClick={() => handleClaim(o.id)}
+                >
+                  {claimingId === o.id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CheckCircle className="mr-1 h-4 w-4" />
+                  )}
+                  Accept
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       {/* My Route — only this boy's own assignments, nearest stop first */}
       {routeStats && (
         <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
@@ -762,6 +960,19 @@ export default function DeliveryDashboard() {
                 </div>
               </div>
 
+              {routeStops.length > 0 && (
+                <div className="px-3 pt-3">
+                  <a
+                    href={buildMapsRoute(routeStops, routeOrigin)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-brand-orange px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-brand-orange/90"
+                  >
+                    <Navigation className="h-3.5 w-3.5" /> Navigate all {routeStops.length} stops
+                  </a>
+                </div>
+              )}
+
               <ol className="space-y-1.5 p-3">
                 <li className="flex items-center gap-2 text-[11px] text-muted">
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[9px] font-bold ring-1 ring-border">
@@ -804,31 +1015,31 @@ export default function DeliveryDashboard() {
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/5">
             <ClipboardList className="h-7 w-7 text-muted" />
           </div>
-          <p className="mt-3 text-sm font-bold text-foreground">No deliveries assigned</p>
+          <p className="mt-3 text-sm font-bold text-foreground">No deliveries yet</p>
           <p className="mt-1 max-w-xs px-4 text-xs text-muted">
-            Orders won't appear on their own anymore — the admin assigns deliveries to you directly.
+            Accept an order from &ldquo;Available near you&rdquo;, or wait for the shop to assign one.
           </p>
         </div>
       ) : (
         <>
-          {pickupStatuses.length > 0 && (
+          {orderedPickup.length > 0 && (
             <div>
               <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-muted uppercase tracking-wide">
-                <Package className="h-4 w-4" /> Pickup ({pickupStatuses.length})
+                <Package className="h-4 w-4" /> Pickup ({orderedPickup.length})
               </h3>
-              {pickupStatuses.map((a) => (
-                <DeliveryCard key={a.id} a={a} currentPosition={currentPosition} customerLocations={customerLocations} onAccept={handleAcceptDelivery} onPickUp={handlePickUp} onComplete={handleComplete} onCancel={setCancelFor} />
+              {orderedPickup.map((a) => (
+                <DeliveryCard key={a.id} a={a} currentPosition={currentPosition} customerLocations={customerLocations} onAccept={handleAcceptDelivery} onPickUp={handlePickUp} onComplete={handleComplete} onReject={setRejectFor} />
               ))}
             </div>
           )}
 
-          {outForDelivery.length > 0 && (
+          {orderedOut.length > 0 && (
             <div>
               <h3 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-brand-fresh uppercase tracking-wide">
-                <Truck className="h-4 w-4" /> Out for Delivery ({outForDelivery.length})
+                <Truck className="h-4 w-4" /> Out for Delivery ({orderedOut.length})
               </h3>
-              {outForDelivery.map((a) => (
-                <DeliveryCard key={a.id} a={a} currentPosition={currentPosition} customerLocations={customerLocations} onAccept={handleAcceptDelivery} onPickUp={handlePickUp} onComplete={handleComplete} onCancel={setCancelFor} />
+              {orderedOut.map((a) => (
+                <DeliveryCard key={a.id} a={a} currentPosition={currentPosition} customerLocations={customerLocations} onAccept={handleAcceptDelivery} onPickUp={handlePickUp} onComplete={handleComplete} onReject={setRejectFor} />
               ))}
             </div>
           )}
@@ -847,8 +1058,8 @@ export default function DeliveryDashboard() {
         />
       )}
 
-      {cancelFor && (
-        <div className="fixed inset-0 z-[1210] flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onClick={() => setCancelFor(null)}>
+      {rejectFor && (
+        <div className="fixed inset-0 z-[1210] flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onClick={() => setRejectFor(null)}>
           <div
             className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-surface p-5 shadow-2xl sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
@@ -859,39 +1070,55 @@ export default function DeliveryDashboard() {
                   <XCircle className="h-5 w-5 text-brand-red" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-foreground">Cancel Delivery</p>
-                  <p className="text-[11px] text-muted">{cancelFor.orderId}</p>
+                  <p className="text-sm font-bold text-foreground">Reject this order?</p>
+                  <p className="text-[11px] text-muted">{rejectFor.orderId}</p>
                 </div>
               </div>
-              <button onClick={() => setCancelFor(null)} className="rounded-lg p-1.5 text-muted transition-colors hover:bg-white/5 hover:text-foreground">
+              <button onClick={() => setRejectFor(null)} className="rounded-lg p-1.5 text-muted transition-colors hover:bg-white/5 hover:text-foreground">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <p className="mt-3 text-xs text-muted">
-              The order will be marked <span className="font-semibold text-brand-red">cancelled</span> in admin, the customer will be
-              notified, and stock will be restored. This cannot be undone.
+              The order goes back to the open pool so the shop can assign another partner.
+              You won&apos;t be offered it again automatically.
             </p>
 
+            <div className="mt-4 flex flex-wrap gap-2">
+              {["Too far", "No vehicle", "Out of area", "Order too large"].map((r) => (
+                <button
+                  key={r}
+                  onClick={() => setRejectReason(r)}
+                  className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                    rejectReason === r
+                      ? "border-brand-red bg-brand-red/10 text-brand-red"
+                      : "border-border text-muted hover:bg-white/5"
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+
             <label className="mt-4 block text-xs font-medium text-muted">
-              Reason (optional)
+              Note (optional)
             </label>
             <textarea
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              maxLength={300}
+              value={rejectNote}
+              onChange={(e) => setRejectNote(e.target.value)}
+              maxLength={160}
               rows={2}
-              placeholder="e.g. customer not reachable, wrong address, refused order..."
+              placeholder="Anything the shop should know..."
               className="mt-1 w-full resize-none rounded-xl border border-border bg-surface px-4 py-3 text-xs text-foreground outline-none placeholder:text-muted/50 focus:border-brand-red/40"
             />
 
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <Button variant="outline" onClick={() => setCancelFor(null)} disabled={cancelling}>
-                Keep Delivery
+              <Button variant="outline" onClick={() => setRejectFor(null)} disabled={rejecting}>
+                Keep Order
               </Button>
-              <Button variant="destructive" onClick={handleCancelConfirm} disabled={cancelling}>
-                {cancelling ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}
-                Cancel Order
+              <Button variant="destructive" onClick={handleRejectConfirm} disabled={rejecting}>
+                {rejecting ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}
+                Reject Order
               </Button>
             </div>
           </div>

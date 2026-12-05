@@ -121,6 +121,27 @@ export interface Order {
   orderSource?: string;
   orderNotes?: string;
   deliverySlot?: string;
+  deliveryRejections?: DeliveryRejection[];
+}
+
+export interface DeliveryRejection {
+  boyId: string;
+  boyName: string;
+  at: string;
+  reason?: string;
+}
+
+/** An unassigned order shown in the delivery partner's open pool. */
+export interface AvailableOrder {
+  id: string;
+  customerName: string;
+  area: string;
+  total: number;
+  paymentStatus: "paid" | "unpaid" | "refunded";
+  itemCount: number;
+  createdAt: string;
+  deliverySlot?: string | null;
+  distanceKm: number | null;
 }
 
 export interface User {

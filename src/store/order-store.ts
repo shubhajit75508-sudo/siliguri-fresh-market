@@ -1,11 +1,24 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
-import type { Order, CartItem, Address, DeliveryStatus, DeliveryAssignment } from "@/types";
+import type { Order, CartItem, Address, DeliveryStatus, DeliveryAssignment, DeliveryRejection } from "@/types";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { useAuthStore } from "@/store/auth-store";
 import { getPriceForWeight } from "@/lib/utils";
 
 const API = "/api/admin/orders";
+
+function mapRejections(snapshot: unknown): DeliveryRejection[] {
+  const raw = (snapshot as Record<string, unknown> | null)?.delivery_rejections;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r): r is Record<string, unknown> => !!r && typeof r === "object")
+    .map((r) => ({
+      boyId: String(r.boy_id ?? ""),
+      boyName: String(r.boy_name ?? ""),
+      at: String(r.at ?? ""),
+      reason: r.reason ? String(r.reason) : undefined,
+    }));
+}
 
 async function apiPut(data: Record<string, unknown>): Promise<boolean> {
   if (!isSupabaseConfigured()) return true;
@@ -129,6 +142,7 @@ export const useOrderStore = create<OrderState>()(
               orderSource: r.order_source as string | undefined,
               orderNotes: r.order_notes as string | undefined,
               deliverySlot: r.delivery_slot as string | undefined,
+              deliveryRejections: mapRejections(r.address_snapshot),
             }));
             set((state) => {
               const local = state.orders;
@@ -196,6 +210,7 @@ export const useOrderStore = create<OrderState>()(
               orderSource: r.order_source as string | undefined,
               orderNotes: r.order_notes as string | undefined,
               deliverySlot: r.delivery_slot as string | undefined,
+              deliveryRejections: mapRejections(r.address_snapshot),
             }));
             set((state) => {
               const local = state.orders;
