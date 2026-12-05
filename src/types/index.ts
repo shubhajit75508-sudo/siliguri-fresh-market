@@ -115,6 +115,7 @@ export interface Order {
   deliveredAt?: string;
   collectedAmount?: number;
   collectedMethod?: "cash" | "upi";
+  collectedAt?: string;
   subtotal?: number;
   deliveryFee?: number;
   extraCharges?: number;
@@ -197,4 +198,7 @@ export interface DeliveryAssignment {
   assignedAt: string;
   deliveredAt?: string;
   deliveryCode?: string;
+  collectedAmount?: number;
+  collectedMethod?: "cash" | "upi";
+  collectedAt?: string;
 }

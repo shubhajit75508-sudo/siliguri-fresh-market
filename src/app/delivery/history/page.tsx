@@ -34,6 +34,9 @@ export default function DeliveryHistoryPage() {
                 ) : (
                   <Badge variant="orange">COD</Badge>
                 )}
+                {a.collectedMethod && (
+                  <Badge variant="blue">{a.collectedMethod === "cash" ? "Cash" : "UPI"}</Badge>
+                )}
               </div>
               <p className="mt-0.5 text-sm text-muted">{a.customerPhone}</p>
               <p className="text-[10px] font-mono text-muted mt-0.5">Order: {a.orderId}</p>
@@ -46,6 +49,23 @@ export default function DeliveryHistoryPage() {
             {a.address.building && <p className="ml-4">{a.address.building}{a.address.flat ? `, Flat ${a.address.flat}` : ""}{a.address.floor ? `, Floor ${a.address.floor}` : ""}</p>}
             <p className="ml-4">{a.address.city} — {a.address.pincode}</p>
           </div>
+          {a.collectedMethod ? (
+            <div className="mt-2 rounded-xl border border-brand-fresh/20 bg-brand-fresh/5 p-2.5 text-xs">
+              <p className="font-semibold text-foreground">
+                {a.collectedMethod === "cash" ? "💵 Cash collected" : "📲 UPI collected"}
+                {typeof a.collectedAmount === "number" && (
+                  <span className="ml-1 font-bold">· {formatPrice(a.collectedAmount)}</span>
+                )}
+              </p>
+              {a.collectedAt && (
+                <p className="mt-0.5 text-muted">
+                  Collected at {new Date(a.collectedAt).toLocaleString("en-IN")}
+                </p>
+              )}
+            </div>
+          ) : a.paymentStatus === "paid" ? (
+            <p className="mt-2 text-xs font-medium text-brand-fresh">✓ Prepaid online — no cash collected</p>
+          ) : null}
           {a.deliveredAt && (
             <p className="mt-1 text-xs text-muted">
               Delivered: {new Date(a.deliveredAt).toLocaleString("en-IN")}

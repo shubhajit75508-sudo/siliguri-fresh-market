@@ -639,11 +639,28 @@ export default function DeliveryDashboard() {
     );
   };
 
-  const markAssignmentDelivered = (orderId: string, paymentStatus: "paid" | "unpaid" | "refunded" | undefined) => {
+  const markAssignmentDelivered = (
+    orderId: string,
+    paymentStatus: "paid" | "unpaid" | "refunded" | undefined,
+    collected?: { method: "cash" | "upi"; amount: number }
+  ) => {
+    const deliveredAt = new Date().toISOString();
     useDeliveryStore.getState().setAssignments(
       useDeliveryStore.getState().assignments.map((x) =>
         x.orderId === orderId
-          ? { ...x, status: "delivered" as const, deliveredAt: new Date().toISOString(), paymentStatus: paymentStatus || x.paymentStatus }
+          ? {
+              ...x,
+              status: "delivered" as const,
+              deliveredAt,
+              paymentStatus: paymentStatus || x.paymentStatus,
+              ...(collected
+                ? {
+                    collectedAmount: collected.amount,
+                    collectedMethod: collected.method,
+                    collectedAt: deliveredAt,
+                  }
+                : {}),
+            }
           : x
       )
     );
@@ -673,7 +690,7 @@ export default function DeliveryDashboard() {
     setSubmitting(true);
     try {
       await completeDelivery(a.orderId, mode, Math.round(amount * 100) / 100);
-      markAssignmentDelivered(a.orderId, "paid");
+      markAssignmentDelivered(a.orderId, "paid", { method: mode, amount });
       toast.add(mode === "cash" ? `Cash ${formatPrice(amount)} collected — delivery completed` : `${formatPrice(amount)} received — delivery completed`);
       setPayModal(null);
     } catch (e) {

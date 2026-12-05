@@ -66,7 +66,13 @@ export default function DeliveryLayout({ children }: { children: React.ReactNode
       useDeliveryStore.getState().setAssignments(mine);
     }
 
-    const orderToAssignment = (o: Record<string, unknown>): DeliveryAssignment => ({
+    const orderToAssignment = (o: Record<string, unknown>): DeliveryAssignment => {
+      const collected = ((o.address_snapshot as Record<string, unknown>)?.payment_collected ?? null) as {
+        amount?: number;
+        method?: "cash" | "upi";
+        at?: string;
+      } | null;
+      return {
       id: "da-" + crypto.randomUUID(),
       orderId: o.id as string,
       deliveryBoyId: boy.id,
@@ -94,7 +100,11 @@ export default function DeliveryLayout({ children }: { children: React.ReactNode
       total: o.total as number,
       status: ((o.delivery_status === "picked_up" || o.delivery_status === "delivered" || o.delivery_status === "accepted" ? o.delivery_status : "assigned") as "assigned" | "accepted" | "picked_up" | "delivered"),
       assignedAt: new Date().toISOString(),
-    });
+      collectedAmount: typeof collected?.amount === "number" ? collected.amount : undefined,
+      collectedMethod: collected?.method,
+      collectedAt: collected?.at,
+      };
+    };
 
     // Initial fetch
     const fetchAssignments = () => {
