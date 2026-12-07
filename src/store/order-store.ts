@@ -57,8 +57,9 @@ interface OrderStats {
 
 interface OrderState {
   orders: Order[];
+  ordersTotal: number;
   loaded: boolean;
-  loadOrders: () => Promise<void>;
+  loadOrders: (limit?: number, offset?: number) => Promise<void>;
   loadUserOrders: () => Promise<void>;
   cancelOrder: (id: string) => Promise<void>;
   createOrder: (data: {
@@ -95,6 +96,7 @@ export const useOrderStore = create<OrderState>()(
   devtools(
     (set, get) => ({
         orders: [],
+        ordersTotal: 0,
         loaded: false,
 
         addLocalOrder: (order) => {
@@ -104,14 +106,15 @@ export const useOrderStore = create<OrderState>()(
           });
         },
 
-        loadOrders: async () => {
+        loadOrders: async (limit = 300, offset = 0) => {
           if (!isSupabaseConfigured()) {
             console.warn("[loadOrders] Supabase not configured, skipping remote fetch");
             set({ loaded: true });
             return;
           }
           try {
-            const res = await fetch("/api/admin/orders");
+            const qs = `?limit=${limit}&offset=${offset}`;
+            const res = await fetch(`/api/admin/orders${qs}`);
             if (!res.ok) throw new Error("Failed to fetch orders");
             const json = await res.json();
             const remoteOrders: Order[] = (json.orders ?? []).map((r: Record<string, unknown>) => ({
@@ -145,13 +148,14 @@ export const useOrderStore = create<OrderState>()(
               deliverySlot: r.delivery_slot as string | undefined,
               deliveryRejections: mapRejections(r.address_snapshot),
             }));
+            const total = Number((json as { total?: number }).total) || remoteOrders.length;
             set((state) => {
               const local = state.orders;
               const mergedMap = new Map(local.map((o) => [o.id, o]));
               for (const o of remoteOrders) {
                 mergedMap.set(o.id, o);
               }
-              return { orders: Array.from(mergedMap.values()), loaded: true };
+              return { orders: Array.from(mergedMap.values()), ordersTotal: total, loaded: true };
             });
           } catch (e) { console.error("loadOrders failed:", e); set({ loaded: true }); }
         },

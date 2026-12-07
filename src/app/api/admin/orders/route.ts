@@ -12,7 +12,7 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const supabaseAdmin = getSupabaseAdmin();
   if (!supabaseAdmin) return NextResponse.json({ error: "Supabase not configured" }, { status: 500 });
 
@@ -23,13 +23,25 @@ export async function GET() {
     .eq("status", "delivered")
     .neq("payment_status", "paid");
 
-  const { data, error } = await supabaseAdmin
+  // Admin screens only need recent orders. The old query pulled every order
+  // (~1,400 rows) on each load and 60s poll, which made mobile usable only
+  // after a long wait. `?limit=all` is available for explicit full loads.
+  const { searchParams } = new URL(req.url);
+  const limitParam = searchParams.get("limit");
+  const offsetParam = searchParams.get("offset");
+  const limit = Math.min(Math.max(Number(limitParam) || 300, 1), 1000);
+  const offset = Math.max(Number(offsetParam) || 0, 0);
+
+  const query = supabaseAdmin
     .from("orders")
-    .select("*")
-    .order("created_at", { ascending: false });
+    .select("*", { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  const { data, error, count } = await query;
 
   if (error) return NextResponse.json({ error: "Order operation failed" }, { status: 500 });
-  return NextResponse.json({ orders: data ?? [] });
+  return NextResponse.json({ orders: data ?? [], total: count ?? data?.length ?? 0 });
 }
 
 async function resolveBoyId(supabaseAdmin: any, boyId: string, boyEmail?: string): Promise<string> {

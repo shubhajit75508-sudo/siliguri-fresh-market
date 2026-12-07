@@ -45,7 +45,7 @@ const paymentMethodLabels: Record<string, string> = {
 const tabs = ["all", "received", "out_for_delivery", "delivered", "cancelled"] as const;
 
 export default function AdminOrdersPage() {
-  const { orders, loaded, loadOrders, updateStatus, assignDeliveryBoy, approveReturn, cancelOrder } = useOrderStore();
+  const { orders, ordersTotal, loaded, loadOrders, updateStatus, assignDeliveryBoy, approveReturn, cancelOrder } = useOrderStore();
   const toast = useToast();
   const [activeTab, setActiveTab] = useState<string>("all");
   const [selectedOrder, setSelectedOrder] = useState<typeof orders[number] | null>(null);
@@ -70,6 +70,10 @@ export default function AdminOrdersPage() {
   const [exportMinTotal, setExportMinTotal] = useState("");
   const [exportMaxTotal, setExportMaxTotal] = useState("");
   const [exportCustomerSearch, setExportCustomerSearch] = useState("");
+  // Mobile devices choke on a 500-row × 9-column table. Render a page at a
+  // time and let the admin ask for more.
+  const PAGE_SIZE = 25;
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const { data: allProducts } = useQuery({
     queryKey: ["products", "all"],
@@ -138,6 +142,7 @@ export default function AdminOrdersPage() {
     : activeTab === "out_for_delivery"
       ? orders.filter(isOutForDelivery)
       : orders.filter((o) => o.status === activeTab);
+  const visibleOrders = filtered.slice(0, visibleCount);
 
   if (!loaded) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-light" /></div>;
@@ -152,9 +157,16 @@ export default function AdminOrdersPage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-2xl font-bold">Orders</h2>
-          <p className="text-sm text-muted">{orders.length} total · {orders.filter((o) => o.status === "received" && !o.deliveryBoyId).length} pending · {orders.filter((o) => o.status === "received" && !o.deliveryBoyId).reduce((n, o) => n + o.items.reduce((m, i) => m + (i.quantity || 1), 0), 0)} items to pack</p>
+          <p className="text-sm text-muted">
+            {orders.length < ordersTotal ? `${orders.length} of ${ordersTotal} loaded` : `${ordersTotal} total`} · {orders.filter((o) => o.status === "received" && !o.deliveryBoyId).length} pending · {orders.filter((o) => o.status === "received" && !o.deliveryBoyId).reduce((n, o) => n + o.items.reduce((m, i) => m + (i.quantity || 1), 0), 0)} items to pack
+          </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {orders.length < ordersTotal && (
+            <Button variant="outline" onClick={() => loadOrders(300, orders.length)}>
+              <Download className="mr-1 h-4 w-4" /> Load older
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setShowPicklist(true)}>
             <Package className="mr-1 h-4 w-4" /> To Pack
           </Button>
@@ -169,7 +181,7 @@ export default function AdminOrdersPage() {
         {tabs.map((tab) => (
           <button
             key={tab}
-            onClick={() => setActiveTab(tab)}
+            onClick={() => { setActiveTab(tab); setVisibleCount(PAGE_SIZE); }}
             className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors capitalize ${
               activeTab === tab ? "bg-brand-dark text-white" : "bg-white/8 text-muted hover:bg-gray-200"
             }`}
@@ -446,9 +458,9 @@ export default function AdminOrdersPage() {
                   className="h-4 w-4 rounded border-border accent-brand-dark"
                 />
               </th>
-              <th className="px-4 py-3 font-medium text-muted">Order ID</th>
+              <th className="hidden px-4 py-3 font-medium text-muted md:table-cell">Order ID</th>
               <th className="px-4 py-3 font-medium text-muted">Customer</th>
-              <th className="px-4 py-3 font-medium text-muted">Items</th>
+              <th className="hidden px-4 py-3 font-medium text-muted sm:table-cell">Items</th>
               <th className="px-4 py-3 font-medium text-muted">Total</th>
               <th className="px-4 py-3 font-medium text-muted">Payment</th>
               <th className="px-4 py-3 font-medium text-muted">Status</th>
@@ -460,7 +472,7 @@ export default function AdminOrdersPage() {
             {filtered.length === 0 ? (
               <tr><td colSpan={9} className="px-4 py-8 text-center text-sm text-muted-light">No orders yet.</td></tr>
             ) : (
-              filtered.map((order) => (
+              visibleOrders.map((order) => (
                 <tr key={order.id} className="border-b hover:bg-white/5">
                   <td className="px-4 py-3">
                     <input
@@ -475,17 +487,18 @@ export default function AdminOrdersPage() {
                       className="h-4 w-4 rounded border-border accent-brand-dark"
                     />
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs font-medium">{order.id}</td>
+                  <td className="hidden px-4 py-3 font-mono text-xs font-medium md:table-cell">{order.id}</td>
                   <td className="px-4 py-3">
                     <p className="font-medium">{order.customerName}</p>
                     <p className="text-xs text-muted">{order.customerPhone}</p>
+                    <p className="font-mono text-[10px] text-muted md:hidden">{order.id}</p>
                     {regulars.has(normalizePhone(order.customerPhone)) && (
                       <p className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-500">
                         <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" /> Regular
                       </p>
                     )}
                   </td>
-                  <td className="px-4 py-3">{order.items.reduce((n, i) => n + i.quantity, 0)} items</td>
+                  <td className="hidden px-4 py-3 sm:table-cell">{order.items.reduce((n, i) => n + i.quantity, 0)} items</td>
                   <td className="px-4 py-3 font-medium">{formatPrice(order.total)}</td>
                   <td className="px-4 py-3">
                     <div className="flex flex-col gap-1">
@@ -633,6 +646,14 @@ export default function AdminOrdersPage() {
         </table>
       </div>
 
+      {visibleCount < filtered.length && (
+        <div className="mt-3 flex justify-center">
+          <Button variant="outline" onClick={() => setVisibleCount((v) => v + PAGE_SIZE)}>
+            Show more ({filtered.length - visibleCount} remaining)
+          </Button>
+        </div>
+      )}
+
       {/* Cancel confirm modal */}
       {confirmCancel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={() => setConfirmCancel(null)}>
@@ -749,7 +770,7 @@ export default function AdminOrdersPage() {
                     return (
                       <li key={i} className="flex gap-2.5 rounded-lg bg-white/5 px-3 py-2.5 text-xs">
                         {item.product.image ? (
-                          <img src={item.product.image} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                          <img src={item.product.image} alt="" loading="lazy" decoding="async" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
                         ) : (
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface"><ImageIcon className="h-4 w-4 text-muted" /></div>
                         )}
