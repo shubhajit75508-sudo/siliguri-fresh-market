@@ -74,19 +74,28 @@ export async function GET(req: NextRequest) {
 
       const items = Array.isArray(o.items) ? (o.items as Record<string, unknown>[]) : [];
       const itemCount = items.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+      const itemList = items.map((i) => {
+        const product = (i.product ?? {}) as Record<string, unknown>;
+        return {
+          name: String(product.name ?? "Item"),
+          quantity: Number(i.quantity) || 1,
+          weight: i.selectedWeight ? String(i.selectedWeight) : undefined,
+        };
+      });
 
       return {
         id: o.id as string,
-        customerName: (String(o.customer_name ?? "").split(" ")[0] || "Customer"),
+        customerName: String(o.customer_name ?? "").trim() || "Customer",
         area: String(snap.area ?? snap.line1 ?? ""),
         landmark: snap.landmark ? String(snap.landmark) : undefined,
-        // Coordinates let the partner preview the drop-off before accepting.
+        // The partner needs the customer name + items to decide before accepting.
         // Phone and full street address stay hidden until the order is claimed.
         lat: hasOrderPos ? oLat : null,
         lng: hasOrderPos ? oLng : null,
         total: Number(o.total ?? 0),
         paymentStatus: (o.payment_status as "paid" | "unpaid" | "refunded") ?? "unpaid",
         itemCount,
+        items: itemList,
         createdAt: o.created_at as string,
         deliverySlot: (snap.delivery_slot as string | null) ?? null,
         distanceKm,

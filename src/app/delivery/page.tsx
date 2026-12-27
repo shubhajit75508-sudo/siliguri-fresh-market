@@ -530,7 +530,7 @@ export default function DeliveryDashboard() {
         markers.push({
           position: [o.lat, o.lng],
           icon: "order",
-          label: `Open order — ${o.area}${o.distanceKm !== null ? ` (${o.distanceKm} km)` : ""} · #${o.id.slice(-4)}`,
+          label: `Open order — ${o.customerName}${o.area ? `, ${o.area}` : ""}${o.distanceKm !== null ? ` (${o.distanceKm} km)` : ""} · #${o.id.slice(-4)}`,
         });
       }
     });
@@ -901,11 +901,17 @@ export default function DeliveryDashboard() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-foreground">
-                    {o.area || "Siliguri"}
+                    {o.customerName}
+                    {o.area && <span className="ml-1.5 font-normal text-muted">· {o.area}</span>}
                     <span className="ml-1.5 font-mono text-[10px] font-normal text-muted">
                       #{o.id.slice(-4)}
                     </span>
                   </p>
+                  {o.items && o.items.length > 0 && (
+                    <p className="mt-0.5 truncate text-[11px] text-foreground/80">
+                      {o.items.map((it) => `${it.name}${it.weight ? ` (${it.weight})` : ""} ×${it.quantity}`).join(", ")}
+                    </p>
+                  )}
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted">
                     {o.distanceKm !== null && (
                       <span className="inline-flex items-center gap-0.5">
@@ -1135,9 +1141,9 @@ export default function DeliveryDashboard() {
                   <MapPin className="h-5 w-5 text-brand-blue" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-foreground">{previewOrder.area || "Delivery location"}</p>
+                  <p className="text-sm font-bold text-foreground">{previewOrder.customerName}</p>
                   <p className="text-[11px] text-muted">
-                    #{previewOrder.id.slice(-4)}
+                    {previewOrder.area ? `${previewOrder.area} · ` : ""}#{previewOrder.id.slice(-4)}
                     {previewOrder.distanceKm !== null ? ` · ${previewOrder.distanceKm} km away` : ""}
                   </p>
                 </div>
@@ -1167,7 +1173,7 @@ export default function DeliveryDashboard() {
                       .map((o) => ({
                         position: [o.lat as number, o.lng as number] as [number, number],
                         icon: "order" as const,
-                        label: `Open order — ${o.area}`,
+                        label: `Open order — ${o.customerName}${o.area ? `, ${o.area}` : ""}`,
                       })),
                   ]}
                   className="h-52 w-full"
@@ -1197,6 +1203,22 @@ export default function DeliveryDashboard() {
                 <p className="font-bold">{previewOrder.deliverySlot || "Direct"}</p>
               </div>
             </div>
+
+            {previewOrder.items && previewOrder.items.length > 0 && (
+              <div className="mt-3 rounded-xl border border-border p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Order items</p>
+                <ul className="mt-1.5 space-y-1 text-xs">
+                  {previewOrder.items.map((it, i) => (
+                    <li key={i} className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate text-foreground">
+                        {it.name}{it.weight ? ` · ${it.weight}` : ""}
+                      </span>
+                      <span className="shrink-0 font-semibold">×{it.quantity}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {previewOrder.landmark && (
               <p className="mt-3 text-xs text-muted">
