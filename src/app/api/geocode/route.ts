@@ -13,10 +13,50 @@ function pick(...vals: (string | undefined | null)[]): string {
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
+
+  // Forward geocode: address text → coordinates (used by the manual-order form).
+  const q = searchParams.get("q");
+  if (q) {
+    try {
+      // Try with the city/state suffix first, then the raw text as typed.
+      const queries = Array.from(
+        new Set([/siliguri/i.test(q) ? q : `${q}, Siliguri, West Bengal`, q])
+      );
+      let first: { lat?: string; lon?: string; display_name?: string; address?: Record<string, string> } | null = null;
+      for (const query of queries) {
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=1&accept-language=en&countrycodes=in&q=${encodeURIComponent(query)}`;
+        const res = await fetch(url, { headers: { "User-Agent": "SiliguriFreshMart/1.0" } });
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (Array.isArray(data) && data[0]) {
+          first = data[0];
+          break;
+        }
+      }
+      if (!first) return NextResponse.json({ found: false }, { status: 404 });
+      const a = (first.address ?? {}) as Record<string, string>;
+      const area = pick(a.neighbourhood, a.suburb, a.hamlet, a.village, a.residential, a.road);
+      return NextResponse.json({
+        found: true,
+        lat: Number(first.lat),
+        lng: Number(first.lon),
+        display_name: first.display_name,
+        address: {
+          area,
+          landmark: "",
+          city: pick(a.city, a.town, a.municipality, a.city_district) || "Siliguri",
+          pincode: a.postcode || "",
+        },
+      });
+    } catch {
+      return NextResponse.json({ error: "Geocode failed" }, { status: 502 });
+    }
+  }
+
   const lat = searchParams.get("lat");
   const lng = searchParams.get("lng");
   if (!lat || !lng) {
-    return NextResponse.json({ error: "Missing lat/lng" }, { status: 400 });
+    return NextResponse.json({ error: "Missing lat/lng or q" }, { status: 400 });
   }
   try {
     let data = await reverseGeocode(lat, lng, 17);
