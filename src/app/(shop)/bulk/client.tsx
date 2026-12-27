@@ -30,7 +30,6 @@ import { cn } from "@/lib/utils";
 import type { Product } from "@/types";
 
 const STORE_PHONE = "917029908278";
-const STORE_PHONE_2 = "919635480453";
 const STORE_PHONE_3 = "916295953287";
 
 const OCCASIONS = [
@@ -194,11 +193,8 @@ export function BulkOrderClient() {
     const encoded = encodeURIComponent(msg);
     window.open(`https://wa.me/${STORE_PHONE}?text=${encoded}`, "_blank");
     setTimeout(() => {
-      window.open(`https://wa.me/${STORE_PHONE_2}?text=${encoded}`, "_blank");
-    }, 1500);
-    setTimeout(() => {
       window.open(`https://wa.me/${STORE_PHONE_3}?text=${encoded}`, "_blank");
-    }, 3000);
+    }, 1500);
     setShowSuccess(true);
     setTimeout(() => setShowSuccess(false), 4000);
   };

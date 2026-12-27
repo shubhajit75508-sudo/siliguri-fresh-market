@@ -71,7 +71,7 @@ export const DURGA_PUJA_SEO: DurgaPujaSEO = {
     {
       question: "Do you deliver to pandal areas and puja committees in Siliguri?",
       answer:
-        "Yes. We deliver across all of Siliguri including Shantipara, Pradhan Nagar, Hakimpara, Matigara, Bagdogra, Bhaktinagar, Champasari and Sukna. For bulk or committee orders (bhog or bhog-prasad for a large gathering), call us at 7029908278 or +91 96354 80453 for special arrangements.",
+        "Yes. We deliver across all of Siliguri including Shantipara, Pradhan Nagar, Hakimpara, Matigara, Bagdogra, Bhaktinagar, Champasari and Sukna. For bulk or committee orders (bhog or bhog-prasad for a large gathering), call us at 7029908278 for special arrangements.",
     },
     {
       question: "Is it okay to order fish and meat during Durga Puja?",

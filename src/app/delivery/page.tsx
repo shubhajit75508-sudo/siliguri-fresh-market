@@ -196,33 +196,40 @@ return (
         )}
       </div>
 
-      <details className="mt-3">
-        <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-muted">
-          <ShoppingBag className="h-3.5 w-3.5" /> {a.items.length} item{a.items.length > 1 ? "s" : ""}
-        </summary>
-        <ul className="mt-2 space-y-1.5">
-          {a.items.map((item, i) => (
-            <li key={i} className="flex gap-2.5 rounded-lg bg-white/5 px-3 py-2.5 text-xs">
-              {item.product.image ? (
-                <img src={item.product.image} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
-              ) : (
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface"><ImageIcon className="h-4 w-4 text-muted" /></div>
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-foreground truncate">{item.product.name}</span>
-                  <span className="shrink-0 font-semibold">{item.quantity} × {formatPrice(getItemUnitPrice(item))}</span>
-                </div>
-                <div className="mt-1 flex flex-wrap gap-x-2 gap-y-1">
-                  {item.selectedWeight && <span className="rounded bg-brand-fresh/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-fresh">{item.selectedWeight}</span>}
-                  {item.selectedCut && <span className="rounded bg-brand-blue/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-blue">{item.selectedCut}</span>}
-                  {item.selectedCleaning && <span className="rounded bg-brand-purple/10 px-1.5 py-0.5 text-[10px] font-medium text-[#7C3AED]">{item.selectedCleaning}</span>}
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </details>
+      {(() => {
+        const totalQty = a.items.reduce((n, i) => n + (i.quantity || 1), 0);
+        return (
+          <div className="mt-3">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+              <ShoppingBag className="h-3.5 w-3.5" /> {totalQty} item{totalQty === 1 ? "" : "s"}
+            </p>
+            <ul className="mt-1.5 space-y-1.5">
+              {a.items.map((item, i) => (
+                <li key={i} className="flex gap-2.5 rounded-xl bg-white/5 p-2.5 text-xs">
+                  {item.product.image ? (
+                    <img src={item.product.image} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                  ) : (
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface"><ImageIcon className="h-4 w-4 text-muted" /></div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 break-words font-semibold leading-snug text-foreground">{item.product.name}</span>
+                      <span className="shrink-0 text-right font-bold text-foreground">{item.quantity} × {formatPrice(getItemUnitPrice(item))}</span>
+                    </div>
+                    {(item.selectedWeight || item.selectedCut || item.selectedCleaning) && (
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {item.selectedWeight && <span className="rounded bg-brand-fresh/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-fresh">{item.selectedWeight}</span>}
+                        {item.selectedCut && <span className="rounded bg-brand-blue/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-blue">{item.selectedCut}</span>}
+                        {item.selectedCleaning && <span className="rounded bg-brand-purple/10 px-1.5 py-0.5 text-[10px] font-medium text-[#7C3AED]">{item.selectedCleaning}</span>}
+                      </div>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })()}
 
       <div className="mt-4 flex flex-col gap-3 border-t border-white/5 pt-3 sm:flex-row sm:items-center sm:gap-3">
         <a
@@ -908,7 +915,7 @@ export default function DeliveryDashboard() {
                     </span>
                   </p>
                   {o.items && o.items.length > 0 && (
-                    <p className="mt-0.5 truncate text-[11px] text-foreground/80">
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-foreground/80">
                       {o.items.map((it) => `${it.name}${it.weight ? ` (${it.weight})` : ""} ×${it.quantity}`).join(", ")}
                     </p>
                   )}
