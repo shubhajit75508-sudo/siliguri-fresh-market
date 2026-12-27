@@ -3,13 +3,13 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ChevronLeft, ChevronRight, Download, FileText, Loader2, RefreshCw, Package, Truck, Banknote, QrCode, Wallet,
+  ChevronLeft, ChevronRight, Download, FileText, Loader2, RefreshCw, Package, Truck, Banknote, QrCode, Wallet, Share2,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toaster";
 import { formatPrice } from "@/lib/utils";
-import { exportDeliveredReportPdf } from "@/lib/delivered-report-pdf";
+import { exportDeliveredReportPdf, shareDeliveredReportPdf } from "@/lib/delivered-report-pdf";
 import {
   formatReportTime,
   todayIST,
@@ -21,6 +21,14 @@ function shiftDate(date: string, days: number): string {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+function prettyDate(date: string): string {
+  return new Date(`${date}T00:00:00+05:30`).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 const payVariant: Record<ReportPaymentType, "orange" | "blue" | "fresh"> = {
@@ -37,8 +45,10 @@ const payLabel: Record<ReportPaymentType, string> = {
 export default function DeliveredReportPage() {
   const toast = useToast();
   const today = todayIST();
-  const [date, setDate] = useState(today);
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
   const [exporting, setExporting] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const {
     data: report,
@@ -47,9 +57,13 @@ export default function DeliveredReportPage() {
     error: queryError,
     refetch,
   } = useQuery<DeliveredReport>({
-    queryKey: ["delivered-report", date],
+    queryKey: ["delivered-report", from, to],
     queryFn: async () => {
-      const res = await fetch(`/api/admin/delivered-report?date=${encodeURIComponent(date)}`);
+      const qs =
+        from === to
+          ? `date=${encodeURIComponent(from)}`
+          : `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+      const res = await fetch(`/api/admin/delivered-report?${qs}`);
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "Failed to load report");
       return json as DeliveredReport;
@@ -64,9 +78,33 @@ export default function DeliveredReportPage() {
       : "Failed to load report"
     : "";
 
-  const goToDate = (d: string) => {
-    if (d && d !== date) setDate(d);
+  const presetStart = (days: number) => (days <= 1 ? today : shiftDate(today, -(days - 1)));
+  const activeDays =
+    to === today
+      ? from === today
+        ? 1
+        : from === shiftDate(today, -6)
+        ? 7
+        : from === shiftDate(today, -29)
+        ? 30
+        : 0
+      : 0;
+
+  const applyPreset = (days: number) => {
+    setFrom(presetStart(days));
+    setTo(today);
   };
+
+  const shiftRange = (days: number) => {
+    const nf = shiftDate(from, days);
+    const nt = shiftDate(to, days);
+    if (nt > today) return;
+    setFrom(nf);
+    setTo(nt);
+  };
+
+  const periodLabel =
+    from === to ? prettyDate(from) : `${prettyDate(from)} — ${prettyDate(to)}`;
 
   const handleCsv = () => {
     if (!report) return;
@@ -104,7 +142,9 @@ export default function DeliveredReportPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `delivered-report-${report.date}.csv`;
+    a.download = report.from === report.to
+      ? `delivered-report-${report.from}.csv`
+      : `delivered-report-${report.from}_to_${report.to}.csv`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -125,6 +165,21 @@ export default function DeliveredReportPage() {
     }
   };
 
+  const handleShare = async () => {
+    if (!report || sharing) return;
+    setSharing(true);
+    try {
+      const result = await shareDeliveredReportPdf(report);
+      if (result === "fallback") {
+        toast.add("PDF downloaded — WhatsApp opened with the summary", "success");
+      }
+    } catch {
+      toast.add("Could not prepare the PDF — try again", "error");
+    } finally {
+      setSharing(false);
+    }
+  };
+
   const s = report?.summary;
 
   return (
@@ -133,42 +188,71 @@ export default function DeliveredReportPage() {
         <div>
           <h2 className="text-2xl font-bold">Delivered Report</h2>
           <p className="text-sm text-muted">
-            One day · every delivered order (website + manual) with items, payment mode and delivery partner
+            {periodLabel} · every delivered order (website + manual) with items, payment mode and delivery partner
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 rounded-xl border border-border bg-surface p-1">
             <button
-              onClick={() => goToDate(shiftDate(date, -1))}
-              aria-label="Previous day"
+              onClick={() => shiftRange(-1)}
+              aria-label="Previous period"
               className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-foreground"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
             <input
               type="date"
-              value={date}
+              value={from}
+              max={to}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!v) return;
+                setFrom(v);
+                if (v > to) setTo(v);
+              }}
+              className="rounded-lg bg-transparent px-1 text-xs font-semibold text-foreground outline-none"
+            />
+            <span className="text-xs text-muted">→</span>
+            <input
+              type="date"
+              value={to}
+              min={from}
               max={today}
-              onChange={(e) => e.target.value && goToDate(e.target.value)}
-              className="rounded-lg bg-transparent px-1 text-sm font-semibold text-foreground outline-none"
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!v) return;
+                setTo(v);
+                if (v < from) setFrom(v);
+              }}
+              className="rounded-lg bg-transparent px-1 text-xs font-semibold text-foreground outline-none"
             />
             <button
-              onClick={() => goToDate(shiftDate(date, 1))}
-              disabled={date >= today}
-              aria-label="Next day"
+              onClick={() => shiftRange(1)}
+              disabled={to >= today}
+              aria-label="Next period"
               className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-white/5 hover:text-foreground disabled:opacity-30"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          {date !== today && (
-            <Button variant="outline" onClick={() => goToDate(today)}>Today</Button>
-          )}
+          {[1, 7, 30].map((d) => (
+            <Button
+              key={d}
+              variant={activeDays === d ? "default" : "outline"}
+              onClick={() => applyPreset(d)}
+            >
+              {d === 1 ? "Today" : `${d} days`}
+            </Button>
+          ))}
           <Button variant="outline" onClick={() => void refetch()} disabled={isFetching} aria-label="Refresh">
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
           </Button>
           <Button variant="outline" onClick={handleCsv} disabled={!report || loading}>
             <Download className="mr-1 h-4 w-4" /> CSV
+          </Button>
+          <Button variant="outline" onClick={handleShare} disabled={!report || loading || sharing}>
+            {sharing ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Share2 className="mr-1 h-4 w-4" />}
+            Share
           </Button>
           <Button onClick={handlePdf} disabled={!report || loading || exporting}>
             {exporting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileText className="mr-1 h-4 w-4" />}
@@ -225,6 +309,46 @@ export default function DeliveredReportPage() {
             </span>
           </div>
 
+          {/* Products sold */}
+          <div>
+            <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold uppercase tracking-wide text-muted">
+              <Package className="h-4 w-4" /> Products sold ({report.byProduct.length})
+            </h3>
+            {report.byProduct.length === 0 ? (
+              <div className="rounded-2xl border border-border bg-surface p-6 text-center text-sm text-muted">
+                No products sold in this period.
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border bg-white/5 text-left text-[10px] font-bold uppercase tracking-wide text-muted">
+                        <th className="px-4 py-2.5">Product</th>
+                        <th className="px-4 py-2.5 text-center">Qty</th>
+                        <th className="px-4 py-2.5 text-center">Orders</th>
+                        <th className="px-4 py-2.5 text-right">Revenue</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {report.byProduct.map((p, i) => (
+                        <tr key={p.name} className="border-b border-border/60 last:border-0">
+                          <td className="px-4 py-2.5 text-xs font-medium text-foreground">
+                            <span className="mr-1.5 text-muted">{i + 1}.</span>
+                            {p.name}
+                          </td>
+                          <td className="px-4 py-2.5 text-center text-xs tabular-nums">{p.quantity}</td>
+                          <td className="px-4 py-2.5 text-center text-xs tabular-nums text-muted">{p.orders}</td>
+                          <td className="px-4 py-2.5 text-right text-xs font-bold tabular-nums">{formatPrice(p.revenue)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Delivery partners */}
           <div>
             <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold uppercase tracking-wide text-muted">
@@ -232,7 +356,7 @@ export default function DeliveredReportPage() {
             </h3>
             {report.byBoy.length === 0 ? (
               <div className="rounded-2xl border border-border bg-surface p-6 text-center text-sm text-muted">
-                No deliveries on this date.
+                No deliveries in this period.
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -270,7 +394,7 @@ export default function DeliveredReportPage() {
             </h3>
             {report.orders.length === 0 ? (
               <div className="rounded-2xl border border-border bg-surface p-8 text-center text-sm text-muted">
-                No delivered orders on {date}.
+                No delivered orders for {periodLabel}.
               </div>
             ) : (
               <div className="space-y-3">

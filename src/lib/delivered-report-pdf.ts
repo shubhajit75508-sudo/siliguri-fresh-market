@@ -94,14 +94,45 @@ function buildReportHtml(report: DeliveredReport): string {
     })
     .join("");
 
+  const productRows = report.byProduct
+    .slice(0, 80)
+    .map(
+      (p) => `
+      <tr>
+        <td style="padding:6px 10px;border-bottom:1px solid #eef0f2;font-size:11px;color:#111827;">${esc(p.name)}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #eef0f2;font-size:11px;text-align:center;">${p.quantity}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #eef0f2;font-size:11px;text-align:center;">${p.orders}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #eef0f2;font-size:11px;text-align:right;font-weight:700;color:#2D7D3A;">${money(p.revenue)}</td>
+      </tr>`
+    )
+    .join("");
+
+  const productsSection =
+    report.byProduct.length === 0
+      ? ""
+      : `<h2 style="margin:22px 0 8px;font-size:14px;font-weight:800;color:#111827;">Products sold (${report.byProduct.length})</h2>
+    <div style="border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#ffffff;">
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr style="background:#f8fafc;">
+            <th style="padding:8px 10px;text-align:left;font-size:9px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.05em;">Product</th>
+            <th style="padding:8px 10px;text-align:center;font-size:9px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.05em;">Qty</th>
+            <th style="padding:8px 10px;text-align:center;font-size:9px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.05em;">Orders</th>
+            <th style="padding:8px 10px;text-align:right;font-size:9px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.05em;">Revenue</th>
+          </tr>
+        </thead>
+        <tbody>${productRows}</tbody>
+      </table>
+    </div>`;
+
   return `
   <div style="width:820px;padding:36px 40px;background:#f1f5f1;font-family:Inter,Arial,sans-serif;color:#111827;">
     <div style="background:linear-gradient(135deg,#1F6230,#2D7D3A);border-radius:16px;padding:22px 24px;color:#ffffff;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;">
         <div>
           <p style="margin:0;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;opacity:.85;">Siliguri Freshmart</p>
-          <h1 style="margin:6px 0 0;font-size:24px;font-weight:800;letter-spacing:-.01em;">Daily Delivered Report</h1>
-          <p style="margin:6px 0 0;font-size:13px;opacity:.9;">${esc(prettyDate(report.date))}</p>
+          <h1 style="margin:6px 0 0;font-size:24px;font-weight:800;letter-spacing:-.01em;">Delivered Report</h1>
+          <p style="margin:6px 0 0;font-size:13px;opacity:.9;">${esc(report.from === report.to ? prettyDate(report.from) : `${prettyDate(report.from)} — ${prettyDate(report.to)}`)}</p>
         </div>
         <div style="text-align:right;font-size:11px;opacity:.85;">
           <p style="margin:0;">Generated</p>
@@ -121,6 +152,8 @@ function buildReportHtml(report: DeliveredReport): string {
       ${summaryCard("Manual orders", String(s.manualOrders), "Phone / WhatsApp / offline", "#111827")}
       ${summaryCard("Website orders", String(s.siteOrders), "siligurifreshmart.com", "#111827")}
     </div>
+
+    ${productsSection}
 
     <h2 style="margin:22px 0 8px;font-size:14px;font-weight:800;color:#111827;">Delivery partners</h2>
     ${
@@ -150,10 +183,7 @@ function buildReportHtml(report: DeliveredReport): string {
   </div>`;
 }
 
-/**
- * Renders the report offscreen and exports a multi-page A4 PDF via html2canvas + jsPDF.
- */
-export async function exportDeliveredReportPdf(report: DeliveredReport): Promise<void> {
+async function buildReportPdf(report: DeliveredReport): Promise<{ blob: Blob; filename: string }> {
   const [jsPDFMod, html2canvasMod] = await Promise.all([
     import("jspdf"),
     import("html2canvas"),
@@ -163,6 +193,7 @@ export async function exportDeliveredReportPdf(report: DeliveredReport): Promise
     addImage: (...args: unknown[]) => void;
     addPage: () => void;
     save: (name: string) => void;
+    output: (type: "blob") => Blob;
   };
   const html2canvas = (html2canvasMod.default ?? html2canvasMod) as unknown as (
     el: HTMLElement,
@@ -199,8 +230,76 @@ export async function exportDeliveredReportPdf(report: DeliveredReport): Promise
       pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, position, imgW, imgH);
       heightLeft -= pageH;
     }
-    pdf.save(`delivered-report-${report.date}.pdf`);
+    const filename =
+      report.from === report.to
+        ? `delivered-report-${report.from}.pdf`
+        : `delivered-report-${report.from}_to_${report.to}.pdf`;
+    return { blob: pdf.output("blob"), filename };
   } finally {
     container.remove();
   }
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+/** Builds and downloads the report PDF. */
+export async function exportDeliveredReportPdf(report: DeliveredReport): Promise<void> {
+  const { blob, filename } = await buildReportPdf(report);
+  downloadBlob(blob, filename);
+}
+
+/**
+ * Shares the PDF via the native share sheet when the device supports file
+ * sharing (Android/iOS WhatsApp etc.). Otherwise downloads the PDF and opens
+ * a WhatsApp share with the summary text.
+ */
+export async function shareDeliveredReportPdf(report: DeliveredReport): Promise<"shared" | "fallback"> {
+  const { blob, filename } = await buildReportPdf(report);
+  const file = new File([blob], filename, { type: "application/pdf" });
+  const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
+  const rangeLabel =
+    report.from === report.to
+      ? prettyDate(report.from)
+      : `${prettyDate(report.from)} — ${prettyDate(report.to)}`;
+
+  if (
+    typeof nav.share === "function" &&
+    typeof nav.canShare === "function" &&
+    nav.canShare({ files: [file] })
+  ) {
+    try {
+      await nav.share({
+        files: [file],
+        title: "Siliguri Freshmart — Delivered Report",
+        text: `Delivered report · ${rangeLabel}`,
+      });
+      return "shared";
+    } catch (e) {
+      // User dismissed the share sheet — fall through to no-op.
+      if (e instanceof DOMException && e.name === "AbortError") return "shared";
+    }
+  }
+
+  downloadBlob(blob, filename);
+  const s = report.summary;
+  const text = [
+    "Siliguri Freshmart — Delivered Report",
+    rangeLabel,
+    `Orders: ${s.totalOrders} (${s.totalItems} items)`,
+    `Sales: ${money(s.totalSales)}`,
+    `Cash: ${money(s.cashAmount)} (${s.cashOrders} orders)`,
+    `UPI: ${money(s.upiAmount)} (${s.upiOrders} orders)`,
+    `Prepaid: ${money(s.prepaidAmount)} (${s.prepaidOrders} orders)`,
+  ].join("\n");
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+  return "fallback";
 }

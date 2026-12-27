@@ -38,12 +38,30 @@ export async function GET(req: NextRequest) {
   if (!supabaseAdmin) return NextResponse.json({ error: "Supabase not configured" }, { status: 500 });
 
   const { searchParams } = new URL(req.url);
-  const date = searchParams.get("date") || todayIST();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00+05:30`))) {
-    return NextResponse.json({ error: "Invalid date (use YYYY-MM-DD)" }, { status: 400 });
+  const dateParam = searchParams.get("date");
+  const fromParam = searchParams.get("from");
+  const toParam = searchParams.get("to");
+
+  let from: string;
+  let to: string;
+  if (fromParam && toParam) {
+    from = fromParam;
+    to = toParam;
+  } else {
+    from = to = dateParam || todayIST();
   }
 
-  const { start, end } = istDayBounds(date);
+  const validDate = (d: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00+05:30`));
+  if (!validDate(from) || !validDate(to)) {
+    return NextResponse.json({ error: "Invalid date (use YYYY-MM-DD)" }, { status: 400 });
+  }
+  if (from > to) {
+    return NextResponse.json({ error: "Start date must be before end date" }, { status: 400 });
+  }
+
+  const start = istDayBounds(from).start;
+  const end = istDayBounds(to).end;
 
   const [{ data: orders, error }, { data: boys }] = await Promise.all([
     supabaseAdmin
@@ -191,6 +209,35 @@ export async function GET(req: NextRequest) {
   summary.upiAmount = round2(summary.upiAmount);
   summary.prepaidAmount = round2(summary.prepaidAmount);
 
-  const report: DeliveredReport = { date, orders: reportOrders, summary, byBoy };
+  // Best sellers / product totals for the selected period.
+  const productMap = new Map<string, { name: string; quantity: number; revenue: number; orderIds: Set<string> }>();
+  for (const o of reportOrders) {
+    for (const it of o.items) {
+      const entry =
+        productMap.get(it.name) ?? { name: it.name, quantity: 0, revenue: 0, orderIds: new Set<string>() };
+      entry.quantity += it.quantity;
+      entry.revenue += it.lineTotal;
+      entry.orderIds.add(o.id);
+      productMap.set(it.name, entry);
+    }
+  }
+  const byProduct = Array.from(productMap.values())
+    .map((p) => ({
+      name: p.name,
+      quantity: p.quantity,
+      revenue: round2(p.revenue),
+      orders: p.orderIds.size,
+    }))
+    .sort((a, b) => b.revenue - a.revenue);
+
+  const report: DeliveredReport = {
+    date: to,
+    from,
+    to,
+    orders: reportOrders,
+    summary,
+    byBoy,
+    byProduct,
+  };
   return NextResponse.json(report);
 }

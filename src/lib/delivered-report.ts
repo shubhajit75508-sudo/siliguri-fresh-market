@@ -58,11 +58,21 @@ export interface ReportSummary {
   deliveryFees: number;
 }
 
+export interface ProductSummary {
+  name: string;
+  quantity: number;
+  revenue: number;
+  orders: number;
+}
+
 export interface DeliveredReport {
   date: string;
+  from: string;
+  to: string;
   orders: ReportOrder[];
   summary: ReportSummary;
   byBoy: BoySummary[];
+  byProduct: ProductSummary[];
 }
 
 /** Today's date (YYYY-MM-DD) in India Standard Time. */
