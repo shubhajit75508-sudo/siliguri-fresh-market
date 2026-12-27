@@ -18,6 +18,7 @@ import {
   X,
   LogOut,
   Route,
+  FileText,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
@@ -28,6 +29,7 @@ import { MANAGER_ACCESS } from "@/lib/manager-access";
 const adminLinks = [
   { href: "/admin", icon: LayoutDashboard, label: "Dashboard" },
   { href: "/admin/orders", icon: ShoppingCart, label: "Orders" },
+  { href: "/admin/delivered-report", icon: FileText, label: "Delivered Report" },
   { href: "/admin/products", icon: Package, label: "Products" },
   { href: "/admin/inventory", icon: Warehouse, label: "Inventory" },
   { href: "/admin/customers", icon: Users, label: "Customers" },
