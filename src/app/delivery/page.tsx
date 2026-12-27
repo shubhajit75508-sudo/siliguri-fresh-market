@@ -14,7 +14,7 @@ import type { DeliveryAssignment, AvailableOrder } from "@/types";
 import {
   Navigation, MapPin, Phone, Package, CheckCircle, Truck, ShoppingBag, Radio, Loader2, LocateFixed,
   ImageIcon, ClipboardList, Wallet, Banknote, QrCode, X, IndianRupee, XCircle, Route, ChevronDown,
-  Inbox, RefreshCw, Clock,
+  Inbox, RefreshCw, Clock, Eye,
 } from "lucide-react";
 
 // UPI QR shown to the customer so they can scan & pay at the door.
@@ -110,7 +110,7 @@ function EarningsCard() {
 
 function DeliveryCard({
   a, currentPosition, customerLocations,
-  onAccept, onPickUp, onComplete, onReject,
+  onAccept, onPickUp, onComplete, onReject, onViewItems,
 }: {
   a: DeliveryAssignment;
   currentPosition: [number, number] | null;
@@ -119,6 +119,7 @@ function DeliveryCard({
   onPickUp: (orderId: string) => void;
   onComplete: (a: DeliveryAssignment, mode: "cash" | "upi") => void;
   onReject: (a: DeliveryAssignment) => void;
+  onViewItems: (a: DeliveryAssignment) => void;
 }) {
 return (
     <div className="mb-3 rounded-2xl border border-white/5 bg-surface p-4 shadow-sm">
@@ -138,7 +139,15 @@ return (
           <p className="mt-0.5 truncate text-sm text-muted">{a.customerPhone}</p>
           <p className="mt-0.5 truncate text-[10px] font-mono text-muted">Order: {a.orderId}</p>
         </div>
-        <div className="shrink-0 text-right">
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            onClick={() => onViewItems(a)}
+            aria-label="View items"
+            title="View items"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-brand-blue transition-colors hover:bg-brand-blue/10"
+          >
+            <Eye className="h-4 w-4" />
+          </button>
           <p className="text-sm font-extrabold tabular-nums">{formatPrice(a.total)}</p>
         </div>
       </div>
@@ -299,6 +308,82 @@ return (
   );
 }
 
+// ── Items Modal (eye button) ─────────────────────────
+
+type ItemView = {
+  name: string;
+  image?: string;
+  quantity: number;
+  weight?: string;
+  cut?: string;
+  cleaning?: string;
+  unitPrice?: number;
+};
+
+function ItemsModal({
+  title, subtitle, items, onClose,
+}: {
+  title: string;
+  subtitle?: string;
+  items: ItemView[];
+  onClose: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[1230] flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onClick={onClose}>
+      <div
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-surface p-5 shadow-2xl sm:rounded-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-blue/15">
+              <ShoppingBag className="h-5 w-5 text-brand-blue" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-foreground">{title}</p>
+              {subtitle && <p className="text-[11px] text-muted">{subtitle}</p>}
+            </div>
+          </div>
+          <button onClick={onClose} className="rounded-lg p-1.5 text-muted transition-colors hover:bg-white/5 hover:text-foreground">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <ul className="mt-4 space-y-2">
+          {items.map((it, i) => (
+            <li key={i} className="flex gap-3 rounded-xl border border-border bg-surface p-3">
+              {it.image ? (
+                <img src={it.image} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+              ) : (
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-surface-2">
+                  <ImageIcon className="h-5 w-5 text-muted" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 break-words text-sm font-semibold leading-snug text-foreground">{it.name}</span>
+                  {typeof it.unitPrice === "number" && it.unitPrice > 0 && (
+                    <span className="shrink-0 text-sm font-bold text-foreground">{it.quantity} × {formatPrice(it.unitPrice)}</span>
+                  )}
+                </div>
+                {(it.weight || it.cut || it.cleaning) && (
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {it.weight && <span className="rounded bg-brand-fresh/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-fresh">{it.weight}</span>}
+                    {it.cut && <span className="rounded bg-brand-blue/10 px-1.5 py-0.5 text-[10px] font-medium text-brand-blue">{it.cut}</span>}
+                    {it.cleaning && <span className="rounded bg-brand-purple/10 px-1.5 py-0.5 text-[10px] font-medium text-[#7C3AED]">{it.cleaning}</span>}
+                  </div>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <Button variant="outline" className="mt-4 w-full" onClick={onClose}>Close</Button>
+      </div>
+    </div>
+  );
+}
+
 // ── Payment Collection Modal ─────────────────────────
 
 function DeliveryPaymentModal({
@@ -418,6 +503,7 @@ export default function DeliveryDashboard() {
   const [availableLoading, setAvailableLoading] = useState(true);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [previewOrder, setPreviewOrder] = useState<AvailableOrder | null>(null);
+  const [itemsModal, setItemsModal] = useState<{ title: string; subtitle?: string; items: ItemView[] } | null>(null);
   const [showRoute, setShowRoute] = useState(true);
   const positionRef = useRef<[number, number] | null>(null);
 
@@ -765,6 +851,38 @@ export default function DeliveryDashboard() {
     }
   };
 
+  const openAssignmentItems = (a: DeliveryAssignment) => {
+    setItemsModal({
+      title: a.customerName,
+      subtitle: `Order #${a.orderId.slice(-4)} · ${a.items.reduce((n, i) => n + (i.quantity || 1), 0)} items`,
+      items: a.items.map((it) => ({
+        name: it.product.name,
+        image: it.product.image,
+        quantity: it.quantity,
+        weight: it.selectedWeight,
+        cut: it.selectedCut,
+        cleaning: it.selectedCleaning,
+        unitPrice: getItemUnitPrice(it),
+      })),
+    });
+  };
+
+  const openAvailableItems = (o: AvailableOrder) => {
+    setItemsModal({
+      title: o.customerName,
+      subtitle: `${o.area ? `${o.area} · ` : ""}Order #${o.id.slice(-4)}`,
+      items: (o.items ?? []).map((it) => ({
+        name: it.name,
+        image: it.image,
+        quantity: it.quantity,
+        weight: it.weight,
+        cut: it.cut,
+        cleaning: it.cleaning,
+        unitPrice: it.unitPrice,
+      })),
+    });
+  };
+
   const pickupStatuses = active.filter((a) => a.status === "assigned" || a.status === "accepted");
   const outForDelivery = active.filter((a) => a.status === "picked_up");
 
@@ -942,6 +1060,14 @@ export default function DeliveryDashboard() {
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
                   <button
+                    onClick={() => openAvailableItems(o)}
+                    aria-label="View items"
+                    title="View items"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-border text-brand-blue transition-colors hover:bg-brand-blue/10"
+                  >
+                    <Eye className="h-4 w-4" />
+                  </button>
+                  <button
                     onClick={() => setPreviewOrder(o)}
                     aria-label="View delivery location"
                     title="View delivery location"
@@ -1106,7 +1232,7 @@ export default function DeliveryDashboard() {
                 <Package className="h-4 w-4" /> Pickup ({orderedPickup.length})
               </h3>
               {orderedPickup.map((a) => (
-                <DeliveryCard key={a.id} a={a} currentPosition={currentPosition} customerLocations={customerLocations} onAccept={handleAcceptDelivery} onPickUp={handlePickUp} onComplete={handleComplete} onReject={setRejectFor} />
+                <DeliveryCard key={a.id} a={a} currentPosition={currentPosition} customerLocations={customerLocations} onAccept={handleAcceptDelivery} onPickUp={handlePickUp} onComplete={handleComplete} onReject={setRejectFor} onViewItems={openAssignmentItems} />
               ))}
             </div>
           )}
@@ -1117,7 +1243,7 @@ export default function DeliveryDashboard() {
                 <Truck className="h-4 w-4" /> Out for Delivery ({orderedOut.length})
               </h3>
               {orderedOut.map((a) => (
-                <DeliveryCard key={a.id} a={a} currentPosition={currentPosition} customerLocations={customerLocations} onAccept={handleAcceptDelivery} onPickUp={handlePickUp} onComplete={handleComplete} onReject={setRejectFor} />
+                <DeliveryCard key={a.id} a={a} currentPosition={currentPosition} customerLocations={customerLocations} onAccept={handleAcceptDelivery} onPickUp={handlePickUp} onComplete={handleComplete} onReject={setRejectFor} onViewItems={openAssignmentItems} />
               ))}
             </div>
           )}
@@ -1133,6 +1259,15 @@ export default function DeliveryDashboard() {
           submitting={submitting}
           onClose={() => setPayModal(null)}
           onConfirm={handleModalConfirm}
+        />
+      )}
+
+      {itemsModal && (
+        <ItemsModal
+          title={itemsModal.title}
+          subtitle={itemsModal.subtitle}
+          items={itemsModal.items}
+          onClose={() => setItemsModal(null)}
         />
       )}
 
@@ -1214,13 +1349,25 @@ export default function DeliveryDashboard() {
             {previewOrder.items && previewOrder.items.length > 0 && (
               <div className="mt-3 rounded-xl border border-border p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Order items</p>
-                <ul className="mt-1.5 space-y-1 text-xs">
+                <ul className="mt-2 space-y-2">
                   {previewOrder.items.map((it, i) => (
-                    <li key={i} className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-foreground">
-                        {it.name}{it.weight ? ` · ${it.weight}` : ""}
-                      </span>
-                      <span className="shrink-0 font-semibold">×{it.quantity}</span>
+                    <li key={i} className="flex items-center gap-2.5">
+                      {it.image ? (
+                        <img src={it.image} alt="" loading="lazy" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-2">
+                          <ImageIcon className="h-4 w-4 text-muted" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-foreground">
+                          {it.name}{it.weight ? ` · ${it.weight}` : ""}
+                        </p>
+                        {typeof it.unitPrice === "number" && it.unitPrice > 0 && (
+                          <p className="text-[10px] text-muted">{it.quantity} × {formatPrice(it.unitPrice)}</p>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-xs font-semibold">×{it.quantity}</span>
                     </li>
                   ))}
                 </ul>

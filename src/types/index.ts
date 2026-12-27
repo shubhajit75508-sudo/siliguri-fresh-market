@@ -143,7 +143,7 @@ export interface AvailableOrder {
   total: number;
   paymentStatus: "paid" | "unpaid" | "refunded";
   itemCount: number;
-  items?: { name: string; quantity: number; weight?: string }[];
+  items?: { name: string; quantity: number; weight?: string; image?: string; unitPrice?: number; cut?: string; cleaning?: string }[];
   createdAt: string;
   deliverySlot?: string | null;
   distanceKm: number | null;

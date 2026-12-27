@@ -80,6 +80,10 @@ export async function GET(req: NextRequest) {
           name: String(product.name ?? "Item"),
           quantity: Number(i.quantity) || 1,
           weight: i.selectedWeight ? String(i.selectedWeight) : undefined,
+          image: product.image ? String(product.image) : undefined,
+          unitPrice: Number(i.unitPrice ?? product.price ?? 0) || undefined,
+          cut: i.selectedCut ? String(i.selectedCut) : undefined,
+          cleaning: i.selectedCleaning ? String(i.selectedCleaning) : undefined,
         };
       });
 
